@@ -1,0 +1,136 @@
+
+<h2 class="sr-only">Carte de la production mondiale d'huile d'olive 2025/26 par pays, en milliers de tonnes. Survolez les bulles pour afficher les détails. Source : Conseil Oléicole International (COI), novembre 2025.</h2>
+
+<div style="padding:1rem 0 0.5rem;">
+
+  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; font-size:11px; color:var(--color-text-secondary); align-items:center;">
+    <span style="font-weight:500; color:var(--color-text-primary); font-size:12px; margin-right:4px;">Volume :</span>
+    <span style="display:flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:50%;background:#9b3a2a;display:inline-block;"></span> &lt; 20 000 t</span>
+    <span style="display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:50%;background:#c0603a;display:inline-block;"></span> 20 – 100 000 t</span>
+    <span style="display:flex;align-items:center;gap:4px;"><span style="width:15px;height:15px;border-radius:50%;background:#d97e22;display:inline-block;"></span> 100 – 300 000 t</span>
+    <span style="display:flex;align-items:center;gap:4px;"><span style="width:22px;height:22px;border-radius:50%;background:#e8b84b;display:inline-block;"></span> 300 – 600 000 t</span>
+    <span style="display:flex;align-items:center;gap:4px;"><span style="width:30px;height:30px;border-radius:50%;background:#f5e87a;display:inline-block;"></span> &gt; 1 000 000 t</span>
+  </div>
+
+  <div id="wrap-world" style="position:relative; background:var(--color-background-secondary); border-radius:var(--border-radius-lg); border:0.5px solid var(--color-border-tertiary); overflow:hidden;">
+    <svg id="map-world" style="width:100%; display:block;"></svg>
+    <div id="tt-world" style="display:none; position:absolute; background:var(--color-background-primary); border:0.5px solid var(--color-border-secondary); border-radius:var(--border-radius-md); padding:7px 12px; font-size:12px; pointer-events:none; z-index:10;">
+      <div id="ttw-country" style="font-weight:500; color:var(--color-text-primary);"></div>
+      <div id="ttw-val" style="color:var(--color-text-secondary); margin-top:2px;"></div>
+    </div>
+  </div>
+
+  <div style="font-size:11px; color:var(--color-text-secondary); margin-top:8px;">Source : Conseil Oléicole International (COI), novembre 2025. Campagne 2025/26 (estimations).</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+const data = {
+  724: { name: "Espagne",         val: 1250 },
+  788: { name: "Tunisie",         val: 450  },
+  380: { name: "Italie",          val: 432  },
+  300: { name: "Grèce",           val: 320  },
+  792: { name: "Turquie",         val: 290  },
+  504: { name: "Maroc",           val: 160  },
+  620: { name: "Portugal",        val: 125  },
+  760: { name: "Syrie",           val: 95   },
+  12:  { name: "Algérie",         val: 76   },
+  818: { name: "Égypte",          val: 50   },
+  376: { name: "Israël",          val: 23   },
+  400: { name: "Jordanie",        val: 24   },
+  422: { name: "Liban",           val: 20   },
+  434: { name: "Libye",           val: 16   },
+  275: { name: "Palestine",       val: 7    },
+  364: { name: "Iran",            val: 12   },
+  682: { name: "Arabie Saoudite", val: 34   },
+  196: { name: "Chypre",          val: 6    },
+  250: { name: "France",          val: 5    },
+  191: { name: "Croatie",         val: 5    },
+  8:   { name: "Albanie",         val: 26   },
+  499: { name: "Monténégro",      val: 1    },
+  705: { name: "Slovénie",        val: 0.4  },
+  36:  { name: "Australie",       val: 19   },
+  32:  { name: "Argentine",       val: 23   },
+  152: { name: "Chili",           val: 23   },
+  840: { name: "États-Unis",      val: 12   },
+  156: { name: "Chine",           val: 10   },
+};
+
+function bubbleR(val) {
+  if (val <= 0) return 0;
+  return Math.max(3, Math.sqrt(val) * 1.05);
+}
+function bubbleColor(val) {
+  if (val >= 1000) return "#f5e87a";
+  if (val >= 300)  return "#e8b84b";
+  if (val >= 100)  return "#d97e22";
+  if (val >= 20)   return "#c0603a";
+  return "#9b3a2a";
+}
+function fmtVal(val) {
+  return val >= 1000
+    ? (val / 1000).toFixed(2) + " M tonnes"
+    : val.toLocaleString("fr-FR") + " 000 tonnes";
+}
+
+const isDark     = matchMedia("(prefers-color-scheme: dark)").matches;
+const landFill   = isDark ? "#3a3a3a" : "#d0cdc4";
+const borderClr  = isDark ? "rgba(255,255,255,0.08)" : "#ffffff";
+const seaBg      = isDark ? "#1e2226" : "#dde8f0";
+
+const W = 680, H = 380;
+const svg = d3.select("#map-world");
+svg.attr("viewBox", `0 0 ${W} ${H}`).style("background", seaBg);
+
+const projection = d3.geoNaturalEarth1().scale(115).translate([W/2, H/2 + 20]);
+const pathGen    = d3.geoPath(projection);
+const wrap       = document.getElementById("wrap-world");
+const tt         = document.getElementById("tt-world");
+
+d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(world => {
+  const countries = topojson.feature(world, world.objects.countries);
+
+  svg.selectAll("path")
+    .data(countries.features)
+    .join("path")
+    .attr("d", pathGen)
+    .attr("fill", landFill)
+    .attr("stroke", borderClr)
+    .attr("stroke-width", 0.4);
+
+  const pts = [];
+  countries.features.forEach(f => {
+    const id = +f.id;
+    if (!data[id]) return;
+    const c = pathGen.centroid(f);
+    if (!c || isNaN(c[0]) || isNaN(c[1])) return;
+    pts.push({ id, centroid: c, ...data[id] });
+  });
+
+  pts.sort((a, b) => b.val - a.val);
+
+  svg.selectAll("circle")
+    .data(pts)
+    .join("circle")
+    .attr("cx", d => d.centroid[0])
+    .attr("cy", d => d.centroid[1])
+    .attr("r",  d => bubbleR(d.val))
+    .attr("fill", d => bubbleColor(d.val))
+    .attr("fill-opacity", 0.85)
+    .attr("stroke", "#fff")
+    .attr("stroke-width", 0.6)
+    .style("cursor", "pointer")
+    .on("mousemove", function(event, d) {
+      const rect = wrap.getBoundingClientRect();
+      tt.style.display = "block";
+      tt.style.left = (event.clientX - rect.left + 14) + "px";
+      tt.style.top  = (event.clientY - rect.top  - 12) + "px";
+      document.getElementById("ttw-country").textContent = d.name;
+      document.getElementById("ttw-val").textContent = fmtVal(d.val);
+    })
+    .on("mouseleave", function() {
+      tt.style.display = "none";
+    });
+});
+</script>
